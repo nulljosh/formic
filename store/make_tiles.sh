@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Generate Chrome Web Store promo tiles + corrected screenshot from store_screenshot.html
 # Requires headless Chrome (already used for the screenshot).
-DIR=/Users/ioanganton/Music/ANTON_SIFTA/scratch/yt-ad-reloader
+DIR="${0:A:h}"
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 # The screenshot itself was already generated correctly (1280x800 RGB PNG).

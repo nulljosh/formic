@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build YouTube Ad Punisher for every browser.
+# Build Formic for every browser. The extension itself is in extension/.
 #   ./build.sh zip     store zip for Chrome, Edge, Brave, Opera and Firefox
 #   ./build.sh safari  Safari app, built and installed to ~/Applications
 #   ./build.sh         both
@@ -10,18 +10,19 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-NAME="YouTube Punisher"
-EXT_FILES=(manifest.json background.js content.js popup.html popup.js icons LICENSE)
-VERSION=$(plutil -extract version raw -o - manifest.json)
+NAME="Formic"
+EXT_FILES=(manifest.json background.js content.js popup.html popup.js icons)
+VERSION=$(plutil -extract version raw -o - extension/manifest.json)
 SIGN_ID=${SIGN_ID:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/"Apple Development: /{print $2; exit}' || true)}
 SIGN_ID=${SIGN_ID:--}
 DIST=dist
 
 build_zip() {
   mkdir -p "$DIST"
-  local out="$DIST/youtube-punisher-$VERSION.zip"
+  local out="$PWD/$DIST/formic-$VERSION.zip"
   rm -f "$out"
-  zip -qrX "$out" "${EXT_FILES[@]}" -x '*.DS_Store'
+  (cd extension && zip -qrX "$out" "${EXT_FILES[@]}" -x '*.DS_Store')
+  zip -qjX "$out" LICENSE
   echo "zip:    $out"
 }
 
@@ -45,7 +46,7 @@ build_safari() {
     -o "$app/Contents/MacOS/YouTubePunisher"
 
   # Safari reads the web extension from the appex's Resources.
-  cp -R "${EXT_FILES[@]}" "$appex/Contents/Resources/"
+  cp -R "${EXT_FILES[@]/#/extension/}" LICENSE "$appex/Contents/Resources/"
   cp safari/App-Info.plist "$app/Contents/Info.plist"
   cp safari/Extension-Info.plist "$appex/Contents/Info.plist"
   for plist in "$app/Contents/Info.plist" "$appex/Contents/Info.plist"; do
@@ -54,10 +55,10 @@ build_safari() {
   done
 
   mkdir "$tmp/AppIcon.iconset"
-  cp icons/icon16.png "$tmp/AppIcon.iconset/icon_16x16.png"
-  cp icons/icon32.png "$tmp/AppIcon.iconset/icon_16x16@2x.png"
-  cp icons/icon32.png "$tmp/AppIcon.iconset/icon_32x32.png"
-  cp icons/icon128.png "$tmp/AppIcon.iconset/icon_128x128.png"
+  cp extension/icons/icon16.png "$tmp/AppIcon.iconset/icon_16x16.png"
+  cp extension/icons/icon32.png "$tmp/AppIcon.iconset/icon_16x16@2x.png"
+  cp extension/icons/icon32.png "$tmp/AppIcon.iconset/icon_32x32.png"
+  cp extension/icons/icon128.png "$tmp/AppIcon.iconset/icon_128x128.png"
   iconutil -c icns "$tmp/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
 
   # Safari requires the extension, and its app, to be sandboxed.
@@ -87,8 +88,8 @@ EOF
   cat <<'EOF'
 
 First install, or after switching certificates:
-  - Safari > Settings > Extensions > tick "YouTube Ad Punisher"
-  - Settings > Websites > YouTube Ad Punisher > set youtube.com and m.youtube.com to Allow
+  - Safari > Settings > Extensions > tick "Formic"
+  - Settings > Websites > Formic > set youtube.com and m.youtube.com to Allow
 EOF
 }
 

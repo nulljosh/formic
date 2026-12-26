@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Formic: skip YouTube ads, keep your place</title>
+<meta name="description" content="Formic is a free browser extension that skips YouTube ads, reloads past the ones that won't skip, and keeps your place. Chrome, Firefox and Safari.">
+<link rel="canonical" href="https://nulljosh.github.io/formic/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://nulljosh.github.io/formic/">
+<meta property="og:title" content="Formic, the ant that stings YouTube ads">
+<meta property="og:description" content="Skip the ad. Keep your place. A free extension for Chrome, Firefox and Safari.">
+<meta property="og:image" content="https://nulljosh.github.io/formic/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f4f3ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15110e" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  /* Paper and ink from joshuatree's landing: off-white paper in light mode,
+     near-black in dark, one blue accent. Written mobile first. */
+  :root { color-scheme: light dark;
+    --bg:#f4f3ec; --fg:#261a13; --sub:#66574a; --border:#ddd6c6; --card:#fbfaf5; --accent:#0062cc; --on-accent:#fff;
+    --screen:#1e1813; --screen-fg:#f7f2e8; --screen-sub:#e3d9c8;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --nav: 56px; --gutter: 20px; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg:#15110e; --fg:#f2ece1; --sub:#b8aa96; --border:#3b3128; --card:#1e1813; --accent:#4da3ff; --on-accent:#0d0a08; } }
+  :root[data-theme="dark"] { color-scheme: dark; --bg:#15110e; --fg:#f2ece1; --sub:#b8aa96; --border:#3b3128; --card:#1e1813; --accent:#4da3ff; --on-accent:#0d0a08; }
+  :root[data-theme="light"] { color-scheme: light; }
+  @media (prefers-contrast: more) { :root { --sub: var(--fg); } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: var(--nav); scroll-snap-type: y proximity; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 17px; line-height: 1.5;
+    letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  h1, h2, h3 { text-wrap: balance; margin: 0; }
+  p, li { text-wrap: pretty; }
+  a { color: inherit; }
+  img, video, canvas { max-width: 100%; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  .skip-link { position: absolute; left: 12px; top: -60px; background: var(--bg); padding: 10px 16px; border-radius: 8px; z-index: 10; }
+  .skip-link:focus { top: 12px; }
+  .mark { display: inline-block; width: 28px; height: 22px; flex: none; background: var(--fg);
+    -webkit-mask: url(ant.svg) center / contain no-repeat; mask: url(ant.svg) center / contain no-repeat; }
+
+  /* Top bar */
+  .localnav { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid var(--border); }
+  .localnav-inner { max-width: 1120px; margin: 0 auto; height: calc(var(--nav) - 1px); padding: 0 max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left)); display: flex; align-items: center; gap: 4px; }
+  .brand { display: flex; align-items: center; gap: 9px; min-height: 44px; font-weight: 700; font-size: 17px; text-decoration: none; margin-right: auto; }
+  .localnav nav { display: flex; align-items: center; font-size: 14px; }
+  .localnav nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 11px; color: var(--sub); text-decoration: none; }
+  .localnav nav a:hover { color: var(--fg); }
+  .localnav nav a.wide { display: none; }
+  .localnav nav a.get { min-height: 36px; margin-left: 4px; padding: 0 16px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+
+  /* Views: each section is one screen. */
+  .view { position: relative; min-height: calc(100vh - var(--nav)); min-height: calc(100svh - var(--nav));
+    display: flex; flex-direction: column; justify-content: center; background: var(--bg); scroll-snap-align: start;
+    padding: 56px max(var(--gutter), env(safe-area-inset-right)) 56px max(var(--gutter), env(safe-area-inset-left)); }
+  .view > * { width: 100%; max-width: 1000px; margin-inline: auto; }
+  .view + .view { border-top: 1px solid var(--border); }
+
+  /* Hero: one big view. The film is the backdrop and the headline sits on it. */
+  .view.hero { padding: 8px; }
+  .hero > .stage { position: relative; max-width: none; flex: 1; min-height: 600px; border-radius: 20px; overflow: hidden; isolation: isolate;
+    background: var(--screen); color: var(--screen-fg); display: flex; }
+  .demo { position: absolute; inset: 0; }
+  .film { position: absolute; left: 0; bottom: 0; width: 100%; height: 66%; object-fit: cover; object-position: 100% 50%;
+    -webkit-mask: linear-gradient(to bottom, transparent, #000 34%); mask: linear-gradient(to bottom, transparent, #000 34%); }
+  .demo::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(to bottom, transparent 40%, transparent 72%, rgba(14, 10, 7, .7) 100%); }
+  .scene-ad { position: absolute; inset: 0; z-index: 1; opacity: 0; background: radial-gradient(circle at 50% 78%, #4a382a 0, #2b221b 40%, #1d1611 100%); }
+  .ad-art { position: absolute; left: 50%; bottom: 112px; width: 112px; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%;
+    border: 2px solid rgba(247, 242, 232, .22); display: grid; place-items: center; font-size: 30px; font-weight: 700; color: rgba(247, 242, 232, .5); }
+  .chip, .skip { position: absolute; z-index: 2; bottom: 34px; font-weight: 600; border-radius: 6px; background: rgba(13, 10, 8, .74); color: var(--screen-fg); }
+  .chip { left: 18px; font-size: 13px; padding: 6px 11px; }
+  .chip b { color: #ffd27a; margin-right: 6px; }
+  .chip-back { opacity: 1; }
+  .chip-ad { opacity: 0; }
+  .skip { right: 18px; bottom: 30px; font-size: 15px; padding: 9px 20px; border: 1px solid rgba(247, 242, 232, .4); opacity: 0; }
+  .track { position: absolute; z-index: 2; left: 18px; right: 18px; bottom: 16px; height: 4px; border-radius: 3px; background: rgba(247, 242, 232, .28); overflow: hidden; }
+  .fill { position: absolute; inset: 0; transform-origin: left center; }
+  .fill-ad { background: #ffd27a; opacity: 0; }
+  .fill-video { background: var(--screen-fg); transform: scaleX(.44); }
+  .cursor { position: absolute; z-index: 3; right: 32px; bottom: 12px; width: 26px; height: 26px; opacity: 0; }
+
+  .hero-copy { position: relative; z-index: 3; align-self: flex-start; width: 100%; padding: 30px 22px 0; text-shadow: 0 1px 14px rgba(0, 0, 0, .45); }
+  .hero h1 { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--screen-sub); }
+  .hero-line { font-size: clamp(40px, 12vw, 58px); line-height: 1.03; font-weight: 700; letter-spacing: -0.045em; margin: 14px 0 0; }
+  .hero-sub { max-width: 42ch; margin: 14px 0 0; font-size: 16px; color: var(--screen-sub); }
+  .hero-cta { margin: 20px 0 0; display: flex; gap: 10px; flex-wrap: wrap; text-shadow: none; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 999px; font-weight: 600; text-decoration: none; }
+  .btn-primary { background: #4da3ff; color: #0d0a08; }
+  .btn-primary:hover { background: #6fb5ff; }
+  .btn-ghost { border: 1px solid rgba(247, 242, 232, .45); background: rgba(13, 10, 8, .35); }
+  .btn-ghost:hover { border-color: var(--screen-fg); }
+  .browsers { display: none; margin: 22px 0 0; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; font-weight: 600; color: var(--screen-sub); }
+  .pause { position: absolute; z-index: 4; right: 12px; bottom: 74px; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer;
+    background: rgba(13, 10, 8, .6); color: var(--screen-fg); display: grid; place-items: center; }
+  .pause svg { width: 16px; height: 16px; fill: currentColor; }
+  .pause .i-play, .pause[aria-pressed="true"] .i-pause { display: none; }
+  .pause[aria-pressed="true"] .i-play { display: block; }
+  .credit { position: absolute; z-index: 2; right: 18px; bottom: 26px; font-size: 11px; color: var(--screen-sub); display: none; }
+
+  /* The loop: 0-14% the ad plays; at 14% it jumps to its end; 24% Skip is
+     pressed; 30% the video is back at your place and plays on. */
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+    .scene-ad, .chip-ad { animation: out 7s infinite; }
+    .chip-back { animation: in 7s infinite; }
+    .fill-ad { animation: ad 7s infinite, out 7s infinite; }
+    .fill-video { animation: in 7s infinite, play 7s infinite; }
+    .skip { animation: skip 7s infinite; }
+    .cursor { animation: cursor 7s infinite; }
+    .stage.paused * { animation-play-state: paused !important; }
+  }
+  @keyframes ad { 0% { transform: scaleX(.04); } 14% { transform: scaleX(.18); } 18%, 100% { transform: scaleX(1); } }
+  @keyframes skip { 0%, 18% { opacity: .6; transform: none; } 20% { opacity: 1; } 24% { transform: scale(.92); } 27% { opacity: 1; transform: none; } 31%, 94% { opacity: 0; } 100% { opacity: .6; } }
+  @keyframes out { 0%, 27% { opacity: 1; } 31%, 94% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes in { 0%, 27% { opacity: 0; } 31%, 94% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes play { 0%, 30% { transform: scaleX(.41); } 94%, 100% { transform: scaleX(.47); } }
+  @keyframes cursor { 0%, 16% { opacity: 0; transform: translate(22px, -20px); } 21% { opacity: 1; transform: translate(0, -20px); } 24% { transform: translate(0, -20px) scale(.85); } 27% { opacity: 1; transform: translate(0, -20px); } 31%, 100% { opacity: 0; } }
+
+  /* Sections */
+  .sheet-rule { display: flex; align-items: center; gap: 16px; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; font-weight: 600; color: var(--sub); margin-bottom: 22px; }
+  .sheet-rule::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  h2 { font-size: clamp(32px, 8vw, 48px); line-height: 1.08; font-weight: 700; letter-spacing: -0.035em; max-width: 18ch; }
+  .lede { color: var(--sub); max-width: 54ch; margin: 14px 0 0; }
+  .cards { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 28px; }
+  .card { min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 22px 20px; position: relative; }
+  .step::before { content: ""; position: absolute; left: 20px; right: 20px; top: -1px; height: 2px; background: var(--accent); }
+  .num { font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+  .card h3 { font-size: 21px; letter-spacing: -0.015em; margin: 4px 0 6px; }
+  .card p { margin: 0; color: var(--sub); font-size: 15px; }
+  .card ol { margin: 0; padding-left: 20px; color: var(--sub); font-size: 15px; line-height: 1.75; }
+  code { font-family: var(--mono); font-size: .86em; background: color-mix(in srgb, var(--border) 55%, transparent); padding: 1px 5px; border-radius: 5px; color: var(--fg); overflow-wrap: anywhere; }
+  .card.yours { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .yours-tag { position: absolute; right: 14px; top: -11px; font-size: 11px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: var(--accent); color: var(--on-accent); }
+  .cmd { display: flex; align-items: center; gap: 8px; margin-top: 24px; padding: 8px 8px 8px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); max-width: 640px; }
+  .cmd code { flex: 1; min-width: 0; background: none; padding: 0; font-size: 13px; }
+  .cmd button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: 600 14px var(--font); cursor: pointer; }
+  .note { margin: 18px 0 0; color: var(--sub); font-size: 15px; max-width: 70ch; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: center; }
+  .history { background: var(--card); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; font-size: 14px; }
+  .history-head { display: flex; justify-content: space-between; padding: 13px 16px; border-bottom: 1px solid var(--border); font-weight: 600; }
+  .history-head span { color: var(--sub); font-weight: 400; }
+  .row { padding: 11px 16px; border-bottom: 1px solid var(--border); display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; }
+  .row:last-child { border-bottom: 0; }
+  .row .who { font-weight: 600; }
+  .row .when { color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .row .what { color: var(--sub); font-size: 13px; grid-column: 1 / -1; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-left: 8px; border: 1px solid var(--border); color: var(--sub); vertical-align: 1px; white-space: nowrap; }
+  .tag-blue { border-color: var(--accent); color: var(--accent); }
+  .quote { text-align: center; }
+  .quote blockquote { margin: 0 auto; font-size: clamp(28px, 6vw, 48px); line-height: 1.18; font-weight: 700; letter-spacing: -0.03em; max-width: 20ch; text-wrap: balance; }
+  .quote cite { display: block; margin-top: 18px; font-style: normal; color: var(--sub); font-size: 15px; }
+  .specs h2 { max-width: none; text-align: center; }
+  .spec-dl { max-width: 720px; margin: 28px auto 0; border-top: 1px solid var(--border); }
+  .spec-dl > div { display: grid; grid-template-columns: 1fr; gap: 2px 16px; font-size: 15px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+  .spec-dl dt { color: var(--sub); font-size: 13px; }
+  .spec-dl dd { margin: 0; overflow-wrap: anywhere; }
+  .spec-dl a { text-decoration-color: var(--accent); text-underline-offset: 3px; }
+
+  /* Footer, after joshuatree's: seal and story, a directory, the meta bar,
+     then the ant set in dots. */
+  footer { position: relative; border-top: 1px solid var(--border); padding-top: 56px; scroll-snap-align: end; }
+  .foot-story, .foot-dir, .foot-bar { max-width: 1040px; margin-inline: auto; padding-inline: var(--gutter); }
+  .foot-story { display: grid; grid-template-columns: 1fr; gap: 18px; padding-bottom: 44px; }
+  .seal { width: 76px; height: 60px; }
+  .foot-story h2 { max-width: none; margin-bottom: 10px; }
+  .foot-story p { margin: 0; max-width: 60ch; }
+  .foot-dir { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding-bottom: 40px; }
+  .foot-col h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+  .foot-col ul { list-style: none; margin: 0; padding: 0; }
+  .foot-col a { display: inline-flex; align-items: center; min-height: 44px; color: var(--sub); text-decoration: none; font-size: 15px; }
+  .foot-col a:hover { color: var(--fg); text-decoration: underline; }
+  .foot-bar { border-top: 1px solid var(--border); padding-top: 22px; color: var(--sub); font-size: 13px; }
+  .foot-bar p { margin: 0 0 6px; }
+  .heart { color: var(--accent); }
+  .foot-band { position: relative; height: 220px; margin-top: 20px; overflow: hidden; touch-action: pan-y; padding-bottom: env(safe-area-inset-bottom); }
+  .foot-band canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .dots-nav { display: none; }
+
+  @media (min-width: 620px) {
+    :root { --gutter: 32px; }
+    .localnav nav a.wide { display: inline-flex; }
+    .spec-dl > div { grid-template-columns: 130px 1fr; }
+    .spec-dl dt { font-size: 15px; }
+    .foot-story { grid-template-columns: 76px 1fr; align-items: center; gap: 28px; }
+    .foot-dir { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .foot-band { height: 300px; }
+    .browsers { display: block; }
+  }
+  @media (min-width: 900px) {
+    .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 36px; }
+    .split { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 48px; }
+    .view.hero { padding: 14px; }
+    .hero > .stage { align-items: center; border-radius: 24px; }
+    .film { top: 0; height: 100%; object-position: 50% 60%; -webkit-mask: none; mask: none; }
+    .demo::after { background: linear-gradient(90deg, rgba(14, 10, 7, .86) 0%, rgba(14, 10, 7, .68) 38%, rgba(14, 10, 7, .06) 68%), linear-gradient(to top, rgba(14, 10, 7, .7), transparent 26%); }
+    .scene-ad { background: radial-gradient(circle at 76% 46%, #4a382a 0, #2b221b 44%, #1d1611 100%); }
+    .ad-art { left: auto; right: 9%; bottom: auto; top: 46%; width: min(24vw, 340px); transform: translateY(-50%); font-size: clamp(34px, 5vw, 64px); }
+    .hero-copy { align-self: center; width: 58%; padding: 40px 0 120px 6%; }
+    .hero h1 { font-size: 14px; }
+    .hero-line { font-size: clamp(56px, 6.2vw, 92px); margin-top: 18px; }
+    .hero-sub { font-size: 19px; margin-top: 22px; }
+    .hero-cta { margin-top: 30px; gap: 12px; }
+    .chip { left: 6%; bottom: 58px; font-size: 14px; }
+    .skip { right: 6%; bottom: 54px; font-size: 17px; padding: 11px 24px; }
+    .track { left: 6%; right: 6%; bottom: 32px; height: 5px; }
+    .cursor { right: calc(6% + 26px); bottom: 38px; }
+    .pause { right: 18px; top: 18px; bottom: auto; }
+    .credit { display: block; right: 6%; bottom: 10px; }
+    .dots-nav { position: fixed; right: 4px; top: 50%; transform: translateY(-50%); z-index: 6; display: grid; }
+    .dots-nav a { width: 24px; height: 24px; display: grid; place-items: center; }
+    .dots-nav a::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--sub); opacity: .45; }
+    .dots-nav a[aria-current="true"]::after { opacity: 1; background: var(--accent); transform: scale(1.5); }
+  }
+  /* Wide, tall windows snap view to view, and the view you're leaving holds
+     back and fades while the next slides over it. */
+  @media (min-width: 900px) and (min-height: 640px) {
+    html { scroll-snap-type: y mandatory; }
+    .view { overflow: hidden; }
+  }
+  @media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
+    .view > * { transform: translateY(calc(var(--p, 0) * 36vh)) scale(calc(1 - var(--p, 0) * .06)); opacity: calc(1 - var(--p, 0) * .55); }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<div class="localnav">
+  <div class="localnav-inner">
+    <a class="brand" href="#top"><span class="mark" aria-hidden="true"></span>Formic</a>
+    <nav aria-label="Sections">
+      <a class="wide" href="#how">How it works</a>
+      <a class="wide" href="#install">Install</a>
+      <a class="wide" href="#specs">Specs</a>
+      <a href="https://github.com/nulljosh/formic">GitHub</a>
+      <a class="get" href="https://github.com/nulljosh/formic/releases/download/v1.11.0/formic-1.11.0.zip">Get it</a>
+    </nav>
+  </div>
+</div>
+
+<nav class="dots-nav" aria-label="Views">
+  <a href="#top" aria-label="Top"></a>
+  <a href="#how" aria-label="How it works"></a>
+  <a href="#install" aria-label="Install"></a>
+  <a href="#private" aria-label="Private"></a>
+  <a href="#creator" aria-label="From the creator"></a>
+  <a href="#specs" aria-label="Specs"></a>
+</nav>
+
+<header class="view hero" id="top">
+  <div class="stage">
+    <div class="demo" role="img" aria-label="Demo: an ad plays, jumps to its end, Skip is pressed, and a Joshua Tree sunset video carries on from 7:42.">
+      <video class="film" muted loop playsinline preload="none" poster="media/poster.jpg" aria-hidden="true"></video>
+      <div class="scene-ad"><div class="ad-art">AD</div></div>
+      <div class="chip chip-ad"><b>Ad</b>1 of 1 · 0:15</div>
+      <div class="chip chip-back">Back at 7:42</div>
+      <div class="skip">Skip</div>
+      <svg class="cursor" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 2l14 9-6.5 1.4L8.8 19z" fill="#f7f2e8" stroke="#0d0a08" stroke-width="1.2" stroke-linejoin="round"/></svg>
+      <div class="track"><div class="fill fill-video"></div><div class="fill fill-ad"></div></div>
+    </div>
+    <div class="hero-copy">
+      <h1>Formic, the ant that stings YouTube ads</h1>
+      <p class="hero-line">Skip the ad.<br>Keep your place.</p>
+      <p class="hero-sub">A free browser extension. It jumps YouTube ads to their end, reloads past the ones that won't skip, and puts you back where you were.</p>
+      <p class="hero-cta">
+        <a class="btn btn-primary" href="https://github.com/nulljosh/formic/releases/download/v1.11.0/formic-1.11.0.zip">Download 1.11.0</a>
+        <a class="btn btn-ghost" href="#install">How to install</a>
+      </p>
+      <p class="browsers">Chrome · Edge · Brave · Firefox · Safari</p>
+    </div>
+    <button class="pause" type="button" aria-pressed="false" aria-label="Pause the demo"><svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg><svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z"/></svg></button>
+    <span class="credit">Footage: Joshua Tree National Park (NPS), public domain</span>
+  </div>
+</header>
+
+<main id="main">
+  <section class="view" id="how" aria-labelledby="how-h">
+    <div>
+      <div class="sheet-rule"><span>01 How it works</span></div>
+      <h2 id="how-h">Three moves, in order.</h2>
+      <p class="lede">It tries the gentle fix first and only reloads when it has to. Your timestamp is saved before anything happens.</p>
+      <div class="cards">
+        <article class="card step"><div class="num">01</div><h3>Skip</h3><p>Jumps the ad to its last frame and presses Skip as soon as it can. Survey ads get Skip survey.</p></article>
+        <article class="card step"><div class="num">02</div><h3>Reload</h3><p>If the ad is still there after 5 seconds, it reloads the page and seeks back to where you were.</p></article>
+        <article class="card step"><div class="num">03</div><h3>Wait it out</h3><p>After 3 reloads it steps to another tab for 4 seconds so YouTube settles, then lets the ad finish.</p></article>
+      </div>
+      <p class="note">It also gets past YouTube's fake buffer stall: the spinner it shows people with ad blockers even when the video is ready to play.</p>
+    </div>
+  </section>
+
+  <section class="view" id="install" aria-labelledby="install-h">
+    <div>
+      <div class="sheet-rule"><span>02 Install</span></div>
+      <h2 id="install-h">One extension, every browser.</h2>
+      <p class="lede">Same code everywhere. <a href="https://github.com/nulljosh/formic/releases/download/v1.11.0/formic-1.11.0.zip">Download the zip</a> and unzip it.</p>
+      <div class="cards">
+        <article class="card" data-browser="chromium"><h3>Chrome, Edge, Brave</h3><ol><li>Open <code>chrome://extensions</code></li><li>Turn on Developer mode</li><li>Load unpacked, pick the unzipped folder</li></ol></article>
+        <article class="card" data-browser="firefox"><h3>Firefox</h3><ol><li>Open <code>about:debugging</code></li><li>This Firefox, Load Temporary Add-on</li><li>Pick <code>manifest.json</code></li></ol></article>
+        <article class="card" data-browser="safari"><h3>Safari on Mac</h3><ol><li>Run the command below</li><li>Settings, Extensions: tick Formic</li><li>Websites: allow youtube.com</li></ol></article>
+      </div>
+      <div class="cmd"><code>git clone https://github.com/nulljosh/formic &amp;&amp; cd formic &amp;&amp; ./build.sh safari</code><button type="button" aria-live="polite">Copy</button></div>
+      <p class="note">Opera, Vivaldi and Arc load it like Chrome. Safari needs only the Xcode Command Line Tools; with an Apple Development certificate the build stays enabled across restarts.</p>
+    </div>
+  </section>
+
+  <section class="view" id="private" aria-labelledby="private-h">
+    <div class="split">
+      <div>
+        <div class="sheet-rule"><span>03 Private</span></div>
+        <h2 id="private-h">Your history stays on your computer.</h2>
+        <p class="lede">Every ad gets a line: who paid for it, what you were watching, and what the extension did. Export it as JSON or CSV. The only permission is storage, on YouTube, and it makes no network calls of its own.</p>
+      </div>
+      <div class="history" role="group" aria-label="Example ad history">
+        <div class="history-head">Ad History <span>3 ads</span></div>
+        <div class="row"><span class="who">Example Advertiser<span class="tag tag-blue">skipped</span></span><span class="when">7:42 PM</span><span class="what">Me at the zoo · at 7s · 15s ad</span></div>
+        <div class="row"><span class="who">Survey<span class="tag tag-blue">survey skipped</span></span><span class="when">7:31 PM</span><span class="what">A lecture you meant to finish · at 1204s</span></div>
+        <div class="row"><span class="who">Unknown advertiser<span class="tag">reloaded</span></span><span class="when">7:18 PM</span><span class="what">A long video essay · at 2281s · 30s ad</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view quote" id="creator" aria-label="From the creator">
+    <div>
+      <blockquote>“Every reload is a vote: I will not watch your ad.”</blockquote>
+      <cite>George Anton, who made the original</cite>
+    </div>
+  </section>
+
+  <section class="view specs" id="specs" aria-labelledby="specs-h">
+    <div>
+      <h2 id="specs-h">Specs</h2>
+      <dl class="spec-dl">
+        <div><dt>Version</dt><dd>1.11.0, December 2026 · <a href="https://github.com/nulljosh/formic/releases">release notes</a></dd></div>
+        <div><dt>Browsers</dt><dd>Chrome, Edge, Brave, Opera, Vivaldi, Arc, Firefox 121 and later, Safari on macOS</dd></div>
+        <div><dt>Permissions</dt><dd>Storage, on youtube.com and m.youtube.com only</dd></div>
+        <div><dt>Size</dt><dd>About 22 KB zipped</dd></div>
+        <div><dt>Format</dt><dd>Manifest V3, plain JavaScript, no build step</dd></div>
+        <div><dt>License</dt><dd>MIT</dd></div>
+        <div><dt>Source</dt><dd><a href="https://github.com/nulljosh/formic">github.com/nulljosh/formic</a></dd></div>
+        <div><dt>Credits</dt><dd>Created by George Anton (<a href="https://github.com/antonpictures/youtube-punisher">antonpictures/youtube-punisher</a>). Fake buffer recovery proposed by Saduraku. Firefox and Safari port by Joshua Trommel. Footage: National Park Service, public domain.</dd></div>
+      </dl>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="foot-story">
+    <span class="mark seal" aria-hidden="true"></span>
+    <div>
+      <h2>Small, stubborn, free.</h2>
+      <p>Formic is formic acid, an ant's sting: tiny, and it never gives up on an ad. A fork of George Anton's YouTube Ad Punisher, carried to every browser by Jaybulb, one person in Vancouver, BC making apps, games and tools.</p>
+    </div>
+  </div>
+  <nav class="foot-dir" aria-label="Footer">
+    <div class="foot-col"><h3>Get it</h3><ul>
+      <li><a href="https://github.com/nulljosh/formic/releases/download/v1.11.0/formic-1.11.0.zip">Download 1.11.0</a></li>
+      <li><a href="#install">Install</a></li>
+      <li><a href="https://github.com/nulljosh/formic/releases">What's new</a></li>
+    </ul></div>
+    <div class="foot-col"><h3>Source</h3><ul>
+      <li><a href="https://github.com/nulljosh/formic">GitHub</a></li>
+      <li><a href="https://github.com/antonpictures/youtube-punisher">George's original</a></li>
+      <li><a href="https://github.com/nulljosh/formic/issues">Report a problem</a></li>
+    </ul></div>
+    <div class="foot-col"><h3>More from Jaybulb</h3><ul>
+      <li><a href="https://joshuatree.jaybulb.com">Joshua Tree</a></li>
+      <li><a href="https://things.jaybulb.com">Things</a></li>
+      <li><a href="https://dotfiles.jaybulb.com">dotfiles</a></li>
+      <li><a href="https://jaybulb.com">All projects</a></li>
+    </ul></div>
+  </nav>
+  <div class="foot-bar">
+    <p>Formic 1.11.0 · MIT License · © 2026 Joshua Trommel · Made with <span class="heart">♥</span> in Vancouver, BC</p>
+    <p>Not affiliated with YouTube or Google.</p>
+  </div>
+  <div class="foot-band" aria-hidden="true"><canvas></canvas></div>
+</footer>
+<script>
+  // ?dark or ?light forces a theme, for screenshots.
+  if (/[?&](dark|light)\b/.test(location.search)) document.documentElement.dataset.theme = RegExp.$1;
+
+  // Hero: the film pauses while the ad is up and carries on from the same
+  // frame once it is skipped, which is the whole product.
+  (() => {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const stage = document.querySelector('.stage'), film = stage.querySelector('.film'), ad = stage.querySelector('.scene-ad'), button = stage.querySelector('.pause');
+    let paused = still, seen = true, waiting = false, timer = 0;
+    const sync = () => { if (paused || !seen || waiting) film.pause(); else film.play().catch(() => {}); };
+    button.addEventListener('click', () => {
+      paused = !paused;
+      if (!paused && still) load();
+      stage.classList.toggle('paused', paused);
+      button.setAttribute('aria-pressed', paused);
+      button.setAttribute('aria-label', paused ? 'Play the demo' : 'Pause the demo');
+      sync();
+    });
+    const load = () => { if (!film.src) film.src = innerWidth < 700 ? 'media/clip-small.mp4' : 'media/clip.mp4'; };
+    if (still || (navigator.connection && navigator.connection.saveData)) { paused = true; button.setAttribute('aria-pressed', 'true'); button.setAttribute('aria-label', 'Play the demo'); return; }
+    load();
+    const cycle = () => { waiting = true; sync(); clearTimeout(timer); timer = setTimeout(() => { waiting = false; sync(); }, 2000); };
+    ad.addEventListener('animationstart', cycle);
+    ad.addEventListener('animationiteration', cycle);
+    new IntersectionObserver(([e]) => { seen = e.isIntersecting; sync(); }).observe(stage);
+    sync();
+  })();
+
+  // Views: how far each has been scrolled past (--p), and which dot is lit.
+  (() => {
+    const views = [...document.querySelectorAll('.view')], dots = [...document.querySelectorAll('.dots-nav a')];
+    let queued = false;
+    const paint = () => {
+      queued = false;
+      let current = 0;
+      views.forEach((v, i) => {
+        const r = v.getBoundingClientRect();
+        v.style.setProperty('--p', Math.min(1, Math.max(0, (innerHeight - r.bottom) / (innerHeight - 56))).toFixed(3));
+        if (r.top < innerHeight * .5) current = i;
+      });
+      dots.forEach((d, i) => d.setAttribute('aria-current', i === current));
+    };
+    const queue = () => { if (!queued) { queued = true; requestAnimationFrame(paint); } };
+    addEventListener('scroll', queue, { passive: true });
+    addEventListener('resize', queue);
+    paint();
+  })();
+
+  // Install: mark the card for this browser, and copy the Safari command.
+  (() => {
+    const ua = navigator.userAgent;
+    const mine = /Firefox\//.test(ua) ? 'firefox' : /Chrome\/|Chromium\/|Edg\//.test(ua) && !/Mobi/.test(ua) ? 'chromium' : /Macintosh.*Safari\//.test(ua) && navigator.maxTouchPoints < 2 ? 'safari' : null;
+    const card = mine && document.querySelector(`[data-browser="${mine}"]`);
+    if (card) { card.classList.add('yours'); card.insertAdjacentHTML('afterbegin', '<span class="yours-tag">Your browser</span>'); }
+    const cmd = document.querySelector('.cmd'), button = cmd.querySelector('button');
+    button.addEventListener('click', () => {
+      navigator.clipboard.writeText(cmd.querySelector('code').textContent).then(() => { button.textContent = 'Copied'; setTimeout(() => { button.textContent = 'Copy'; }, 2000); }, () => {});
+    });
+  })();
+
+  // Footer: the ant set in dots, crawling across. Every few seconds a ring
+  // goes out from it, a reload; a tap or the mouse sends one too. Rests when
+  // unseen; one still frame for reduced motion.
+  (() => {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, CRAWL = 26000, PULSE = 4200;
+    const band = document.querySelector('.foot-band'), c = band.querySelector('canvas'), ctx = c.getContext('2d'), mark = new Image();
+    let S = 8, ink = null, mw = 0, mh = 0, cols = 0, rows = 0, W = 0, H = 0, taps = [], seen = false, raf = 0;
+    const color = () => getComputedStyle(document.documentElement).getPropertyValue('--fg').trim();
+    const draw = t => {
+      ctx.clearRect(0, 0, W, H); ctx.fillStyle = color(); ctx.beginPath();
+      const span = W + mw * S, x0 = still ? (W - mw * S) / 2 : (t % CRAWL) / CRAWL * span - mw * S;
+      const y0 = (H - mh * S) / 2 + (still ? 0 : Math.sin(t / 140) * 2);
+      const ax = x0 + mw * S * .6, ay = y0 + mh * S * .5, since = still ? 1e9 : t % PULSE;
+      taps = taps.filter(p => t - p.t < 2200);
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const x = (i + .5) * S, y = (j + .5) * S;
+        const mx = Math.floor((x - x0) / S), my = Math.floor((y - y0) / S);
+        const k = mx >= 0 && my >= 0 && mx < mw && my < mh ? ink[my * mw + mx] : 0;
+        let r;
+        if (k > .08) r = .12 + .34 * k;
+        else {
+          const d = Math.hypot(x - ax, y - ay) - since * .2;
+          r = .06 + .22 * Math.exp(-d * d / 400) * Math.max(0, 1 - since / 3000);
+        }
+        for (const p of taps) { const d = Math.hypot(x - p.x, y - p.y) - (t - p.t) * .22; r += .2 * Math.exp(-d * d / 300) * (1 - (t - p.t) / 2200); }
+        r = Math.min(.48, r) * S; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 7);
+      }
+      ctx.fill();
+      raf = seen && !still ? requestAnimationFrame(draw) : 0;
+    };
+    const go = () => { cancelAnimationFrame(raf); draw(performance.now()); };
+    const size = () => {
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      W = c.clientWidth; H = c.clientHeight; S = W < 620 ? 6 : 8; cols = Math.ceil(W / S); rows = Math.ceil(H / S);
+      mh = Math.round(rows * .72); mw = Math.round(mh * mark.width / mark.height);
+      const small = document.createElement('canvas'); small.width = mw; small.height = mh;
+      const s = small.getContext('2d'); s.drawImage(mark, 0, 0, mw, mh);
+      const p = s.getImageData(0, 0, mw, mh).data;
+      ink = Array.from({ length: mw * mh }, (_, i) => p[i * 4 + 3] / 255);
+      c.width = W * dpr; c.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); go();
+    };
+    mark.src = 'ant.svg';
+    mark.decode().then(() => {
+      size();
+      new ResizeObserver(size).observe(c);
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', go);
+      const tap = e => { const b = c.getBoundingClientRect(), t = performance.now(); if (!still && e.clientY > b.top && (!taps.length || t - taps.at(-1).t > 160)) taps.push({ x: e.clientX - b.left, y: e.clientY - b.top, t }); };
+      band.addEventListener('pointerdown', tap); band.addEventListener('pointermove', tap);
+      new IntersectionObserver(([e]) => { seen = e.isIntersecting; go(); }).observe(c);
+    }).catch(() => { band.hidden = true; });
+  })();
+</script>
+</body>
+</html>

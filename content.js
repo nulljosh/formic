@@ -2,6 +2,8 @@
 (function () {
   'use strict';
 
+  // Firefox and Safari expose promise-based `browser`; Chrome only `chrome`.
+  const api = globalThis.browser ?? globalThis.chrome;
   const LOG = (...a) => console.log('[YT-AdReloader]', ...a);
   const MAX_HISTORY = 1000;
 
@@ -129,16 +131,14 @@
   }
 
   // ---- Save to history ----
-  function saveAdEvent(event) {
+  async function saveAdEvent(event) {
     try {
-      chrome.storage.local.get('ad_history', (data) => {
-        const history = data.ad_history || [];
-        history.unshift(event);
-        if (history.length > MAX_HISTORY) history.length = MAX_HISTORY;
-        chrome.storage.local.set({ ad_history: history }, () => {
-          LOG('Saved ad event. Total:', history.length);
-        });
-      });
+      const data = await api.storage.local.get('ad_history');
+      const history = data.ad_history || [];
+      history.unshift(event);
+      if (history.length > MAX_HISTORY) history.length = MAX_HISTORY;
+      await api.storage.local.set({ ad_history: history });
+      LOG('Saved ad event. Total:', history.length);
     } catch (e) {
       LOG('Storage error:', e);
     }
@@ -200,16 +200,18 @@
       LOG('Max reloads reached — auto tab-switch escape');
       saveAdEvent({ ...adInfo, action: 'auto_tab_switch', reloadedAt: Date.now() });
       reloadPending = true;
-      try { chrome.runtime.sendMessage({ type: 'escape-loop' }, (resp) => {
-        LOG('Tab-switch done:', resp);
-        reloadPending = false;
-        reloadCount = 0;
-        try { sessionStorage.setItem('yt-ad-reloader-reloadts', String(Date.now())); } catch (e) {}
-        setTimeout(tick, 1000);
-      }); } catch (e) {
-        LOG('sendMessage error:', e);
-        reloadPending = false;
-      }
+      Promise.resolve()
+        .then(() => api.runtime.sendMessage({ type: 'escape-loop' }))
+        .then((resp) => {
+          LOG('Tab-switch done:', resp);
+          reloadPending = false;
+          reloadCount = 0;
+          try { sessionStorage.setItem('yt-ad-reloader-reloadts', String(Date.now())); } catch (e) {}
+          setTimeout(tick, 1000);
+        }, (e) => {
+          LOG('sendMessage error:', e);
+          reloadPending = false;
+        });
     } else {
       // Strategy 3 removed: upstream redirected to lookalike domain yout-ube.com. Just wait out the ad.
       LOG('All strategies exhausted, waiting for ad to finish');

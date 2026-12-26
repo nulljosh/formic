@@ -6,7 +6,7 @@
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-green.svg)](https://developer.chrome.com/docs/extensions/mv3/)
 [![Browsers](https://img.shields.io/badge/Browsers-Chrome%20%7C%20Firefox%20%7C%20Safari-blue.svg)](#install)
 
-Formic (from formic acid, an ant's sting) is a fork of George Anton's [YouTube Ad Punisher](https://github.com/antonpictures/youtube-punisher), adding Firefox and Safari support and skip-first ad handling. Site: **[nulljosh.github.io/formic](https://nulljosh.github.io/formic/)**
+Formic (from formic acid, an ant's sting) is a fork of George Anton's [YouTube Ad Punisher](https://github.com/antonpictures/youtube-punisher), adding Firefox and Safari support and skip-first ad handling. Site: **[formic.jaybulb.com](https://formic.jaybulb.com/)**
 
 ![QA recording in Safari: a simulated ad gets its Skip button pressed and jumps to its end, then the page reloads back to the same moment](docs/qa.gif)
 
@@ -55,7 +55,7 @@ Only `storage`, plus access to YouTube (`youtube.com`, `m.youtube.com`). No back
 
 ## What's new in 1.11.0
 
-- The fork is now **Formic**, with a [site](https://nulljosh.github.io/formic/). The repo moved to `nulljosh/formic` and the extension code into `extension/`.
+- The fork is now **Formic**, with a [site](https://formic.jaybulb.com/). The repo moved to `nulljosh/formic` and the extension code into `extension/`.
 
 ## What's new in 1.10.0
 
@@ -74,6 +74,7 @@ Only `storage`, plus access to YouTube (`youtube.com`, `m.youtube.com`). No back
 | `store/` | Chrome Web Store kit and promo art |
 | `legacy/` | The old AppleScript helper for Safari |
 | `build.sh` | `./build.sh zip`, `./build.sh safari`, or both |
+| `wrangler.toml` | Deploys `docs/` to formic.jaybulb.com (`npx wrangler deploy`) |
 
 ## Tips
 

@@ -1,0 +1,7 @@
+name = "formic"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [{ pattern = "formic.jaybulb.com", custom_domain = true }]
+
+[assets]
+directory = "docs"

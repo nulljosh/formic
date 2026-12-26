@@ -35,18 +35,12 @@ build_safari() {
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$appex/Contents/MacOS" "$appex/Contents/Resources"
 
   # One binary for both Mac architectures.
-  swift_universal() {
-    local out=$1; shift
-    for arch in arm64 x86_64; do
-      xcrun swiftc -O -sdk "$sdk" -target "$arch-apple-macos11.0" "$@" -o "$tmp/$arch"
-    done
-    lipo -create "$tmp/arm64" "$tmp/x86_64" -output "$out"
-  }
-  swift_universal "$appex/Contents/MacOS/YouTubePunisherExtension" \
-    -application-extension -module-name YouTubePunisherExtension \
-    -Xlinker -e -Xlinker _NSExtensionMain -Xlinker -application_extension \
-    safari/SafariWebExtensionHandler.swift
-  swift_universal "$app/Contents/MacOS/YouTubePunisher" -module-name YouTubePunisher safari/main.swift
+  local cc=(xcrun clang -O2 -fobjc-arc -isysroot "$sdk" -mmacosx-version-min=11.0 -arch arm64 -arch x86_64)
+  "${cc[@]}" -fapplication-extension -Wl,-e,_NSExtensionMain -Wl,-application_extension \
+    -framework Foundation safari/SafariWebExtensionHandler.m \
+    -o "$appex/Contents/MacOS/YouTubePunisherExtension"
+  "${cc[@]}" -framework Foundation -framework SafariServices safari/main.m \
+    -o "$app/Contents/MacOS/YouTubePunisher"
 
   # Safari reads the web extension from the appex's Resources.
   cp -R "${EXT_FILES[@]}" "$appex/Contents/Resources/"

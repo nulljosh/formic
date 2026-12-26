@@ -52,32 +52,46 @@ Ad detected → Capture timestamp → Reload page → Auto-seek to timestamp →
 - ✅ **Ad history database** — every ad logged with advertiser, duration, skip text, video, and timestamp
 - ✅ **Export** — JSON or CSV download of all collected ad data
 - ✅ **Popup viewer** — click the extension icon to see stats, top advertisers, and full history
-- ✅ **No permissions abuse** — only `storage` and `tabs`, only on YouTube domains
+- ✅ **No permissions abuse** — only `storage`, only on YouTube domains
 
 ## Install
 
-### Option A — Chrome / Brave / Edge / Opera (Load unpacked)
+One codebase runs in Chrome, Edge, Brave, Opera, Vivaldi, Arc, Firefox (desktop and Android), Safari and Orion. `./build.sh zip` makes the store zip that works for the Chrome, Edge, Opera and Firefox stores.
+
+### Chrome / Edge / Brave / Opera / Vivaldi / Arc
 1. Clone the repo:
    ```bash
-   git clone https://github.com/antonpictures/youtube-punisher.git
+   git clone https://github.com/nulljosh/youtube-punisher.git
    ```
-2. Open `chrome://extensions`
-3. Enable **Developer mode** (top right)
+2. Open `chrome://extensions` (`edge://extensions` in Edge)
+3. Enable **Developer mode**
 4. Click **Load unpacked** → select the `youtube-punisher` folder
-5. Done — activates on all YouTube pages automatically. ✅ **Tested**
 
-### Option B — Safari (experimental: AppleScript workaround)
-Safari blocks ad-hoc signed extensions from auto-injecting into YouTube. As a workaround, use the JS overlay + AppleScript watcher (`yt-ad-watch.sh`):
+### Firefox
+1. Open `about:debugging#/runtime/this-firefox`
+2. Click **Load Temporary Add-on** → select `manifest.json`
 
-1. In Safari, enable: Safari → Settings → Advanced → **Show Develop menu in menu bar**
-2. In Safari (on a YouTube page), run `./yt-ad-watch.sh` in Terminal
-3. When an ad appears, the watcher detects it via MutationObserver (event-driven in the page), reloads with `&t=Xs`, and the MutationObserver re-detects on the next page load
+Firefox drops temporary add-ons when it quits. To keep it, sign the zip through addons.mozilla.org.
 
-> **Note:** This is best-effort. Chrome is fully reliable; Safari works but may need manual testing.
+### Safari (macOS)
+Needs only the Xcode Command Line Tools (`xcode-select --install`), not Xcode:
 
-### Option C — Download zip
-1. Download the latest release from [Releases](https://github.com/antonpictures/youtube-punisher/releases)
-2. Unzip and follow Option A steps 2–5
+```bash
+./build.sh safari
+```
+
+This builds `YouTube Punisher.app`, installs it to `~/Applications` and opens Safari's Extensions settings. Then:
+
+1. Safari → Settings → Advanced → tick **Show features for web developers**
+2. Settings → Developer → tick **Allow unsigned extensions**
+3. Settings → Extensions → tick **YouTube Ad Punisher**
+4. On youtube.com, click the extension's toolbar icon → **Always Allow on This Website**
+
+The build is ad-hoc signed, and Safari clears "Allow unsigned extensions" every time it quits. To keep it enabled, rebuild with an Apple Development identity: `SIGN_ID="Apple Development: ..." ./build.sh safari`.
+
+Safari 18 can also load the folder directly: Settings → Developer → **Add Temporary Extension**. Like Firefox, it lasts until Safari quits.
+
+The older AppleScript watcher (`yt-ad-watch.sh` + `scoverlay.js`) still works without installing anything.
 
 ## The Ad History Database
 
@@ -128,10 +142,12 @@ If millions of users did this, each reload = a full page load = server request. 
 
 | File | Purpose |
 |---|---|
-| `manifest.json` | Chrome extension manifest v3 |
+| `manifest.json` | Manifest V3, valid in Chromium browsers, Firefox and Safari |
 | `content.js` | Ad detection + reload + timestamp restore + history tracking |
 | `popup.html` / `popup.js` | Ad history viewer with export |
-| `background.js` | Minimal service worker |
+| `background.js` | Background script (service worker, or event page in Firefox) |
+| `build.sh` | Store zip and Safari app builds |
+| `safari/` | Host app and extension wrapper for Safari |
 
 ## License
 

@@ -82,12 +82,10 @@ Needs only the Xcode Command Line Tools (`xcode-select --install`), not Xcode:
 
 This builds `YouTube Punisher.app`, installs it to `~/Applications` and opens Safari's Extensions settings. Then:
 
-1. Safari → Settings → Advanced → tick **Show features for web developers**
-2. Settings → Developer → tick **Allow unsigned extensions**
-3. Settings → Extensions → tick **YouTube Ad Punisher**
-4. On youtube.com, click the extension's toolbar icon → **Always Allow on This Website**
+1. Settings → Extensions → tick **YouTube Ad Punisher**
+2. Settings → Websites → **YouTube Ad Punisher** → set youtube.com and m.youtube.com to **Allow**
 
-The build is ad-hoc signed, and Safari clears "Allow unsigned extensions" every time it quits. To keep it enabled, rebuild with an Apple Development identity: `SIGN_ID="Apple Development: ..." ./build.sh safari`.
+The build signs with this Mac's Apple Development certificate if it has one (Xcode → Settings → Accounts → Manage Certificates → + → Apple Development), and Safari keeps it enabled across restarts. Without one it is ad-hoc signed, and Safari only shows it after Settings → Advanced → **Show features for web developers**, then Developer → **Allow unsigned extensions**. Safari clears that setting every time it quits.
 
 Safari 18 can also load the folder directly: Settings → Developer → **Add Temporary Extension**. Like Firefox, it lasts until Safari quits.
 

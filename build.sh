@@ -3,15 +3,17 @@
 #   ./build.sh zip     store zip for Chrome, Edge, Brave, Opera and Firefox
 #   ./build.sh safari  Safari app, built and installed to ~/Applications
 #   ./build.sh         both
-# The Safari build needs only the Xcode Command Line Tools, not Xcode. It is
-# ad-hoc signed unless SIGN_ID names a codesigning identity, for example
-#   SIGN_ID="Apple Development: you@example.com (TEAMID)" ./build.sh safari
+# The Safari build needs only the Xcode Command Line Tools, not Xcode. It signs
+# with this Mac's Apple Development identity when there is one, which Safari
+# keeps enabled across restarts, and ad-hoc otherwise. SIGN_ID overrides it:
+#   SIGN_ID="Developer ID Application: ..." ./build.sh safari
 set -euo pipefail
 cd "$(dirname "$0")"
 
 NAME="YouTube Punisher"
 EXT_FILES=(manifest.json background.js content.js popup.html popup.js icons LICENSE)
 VERSION=$(plutil -extract version raw -o - manifest.json)
+SIGN_ID=${SIGN_ID:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/"Apple Development: /{print $2; exit}' || true)}
 SIGN_ID=${SIGN_ID:--}
 DIST=dist
 
@@ -69,7 +71,7 @@ build_safari() {
   cp -R "$app" "$dest"
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R -trusted "$dest"
   pluginkit -a "$dest/Contents/PlugIns/$NAME Extension.appex"
-  echo "safari: $dest"
+  echo "safari: $dest (signed: $SIGN_ID)"
   open "$dest" || true
 
   if [ "$SIGN_ID" = "-" ]; then
@@ -78,11 +80,16 @@ build_safari() {
 Ad-hoc signed, so Safari hides it until unsigned extensions are allowed:
   1. Safari > Settings > Advanced > tick "Show features for web developers"
   2. Settings > Developer > tick "Allow unsigned extensions"
-     (Safari clears this each time it quits)
-  3. Settings > Extensions > tick "YouTube Ad Punisher"
-  4. On youtube.com, click the extension's toolbar icon > Always Allow on This Website
+     (Safari clears this each time it quits; an Apple Development certificate
+     from Xcode > Settings > Accounts > Manage Certificates avoids that)
 EOF
   fi
+  cat <<'EOF'
+
+First install, or after switching certificates:
+  - Safari > Settings > Extensions > tick "YouTube Ad Punisher"
+  - Settings > Websites > YouTube Ad Punisher > set youtube.com and m.youtube.com to Allow
+EOF
 }
 
 case "${1:-all}" in

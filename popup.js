@@ -35,8 +35,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const videoTitle = (e.videoTitle || 'Unknown video').slice(0, 60);
       const adv = e.advertiser || 'Unknown advertiser';
       const badge = e.action === 'reloaded'
-        ? '<span class="badge reload">reloaded</span>'
-        : '<span class="badge skip">skipped</span>';
+        ? (e.trigger === 'cached_not_playing'
+          ? '<span class="badge reload">buffer reload</span>'
+          : '<span class="badge reload">reloaded</span>')
+        : e.action === 'skipped_survey'
+          ? '<span class="badge skip">survey skipped</span>'
+          : '<span class="badge skip">skipped</span>';
       const meta = [];
       if (e.videoTime !== null) meta.push(`at ${e.videoTime}s`);
       if (e.adDuration) meta.push(`${e.adDuration}s ad`);
@@ -73,7 +77,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Export CSV
   document.getElementById('exportCsv').addEventListener('click', async () => {
     const history = await getHistory();
-    const headers = ['timestamp', 'advertiser', 'videoTitle', 'videoId', 'videoTime', 'adDuration', 'action', 'pageUrl'];
+    const headers = ['timestamp', 'advertiser', 'videoTitle', 'videoId', 'videoTime', 'adDuration', 'action', 'trigger', 'pageUrl'];
     const rows = history.map(e => headers.map(h => {
       const v = h === 'timestamp' ? new Date(e.ts).toISOString() : (e[h] !== undefined && e[h] !== null ? e[h] : '');
       return '"' + String(v).replace(/"/g, '""') + '"';
